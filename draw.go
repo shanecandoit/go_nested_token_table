@@ -40,7 +40,13 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	for i, room := range g.rooms {
 		drawRoom(g.worldCanvas, room, i == g.dragRoomIdx, i == g.stepRoomIdx)
-		drawRuleTable(g.worldCanvas, g, i, room)
+	}
+	activeRuleRoom := g.stepRoomIdx
+	if activeRuleRoom < 0 || activeRuleRoom >= len(g.rooms) {
+		activeRuleRoom = 0
+	}
+	if activeRuleRoom >= 0 && activeRuleRoom < len(g.rooms) {
+		drawRuleTable(g.worldCanvas, g, activeRuleRoom, g.rooms[activeRuleRoom])
 	}
 
 	drawStepElectron(g.worldCanvas, g)
@@ -173,12 +179,7 @@ func drawRoom(screen *ebiten.Image, room Room, dragging bool, active bool) {
 
 	face := basicfont.Face7x13
 	text.Draw(screen, room.Name, face, int(room.X+10), int(room.Y+21), textColor)
-	text.Draw(screen, room.Role, face, int(room.X+10), int(room.Y+52), mutedColor)
-	text.Draw(screen, "kind: "+room.Kind, face, int(room.X+10), int(room.Y+72), mutedColor)
-	text.Draw(screen, "rules: "+itoa(len(room.Rules)), face, int(room.X+10), int(room.Y+90), mutedColor)
-	text.Draw(screen, "input", face, int(ix-16), int(iy-10), mutedColor)
-	text.Draw(screen, "out", face, int(ox-30), int(oy+4), mutedColor)
-	text.Draw(screen, "subs", face, int(sx+10), int(sy+4), mutedColor)
+	text.Draw(screen, room.Kind, face, int(room.X+10), int(room.Y+48), mutedColor)
 }
 
 func drawOutputLane(screen *ebiten.Image, program Room) {
@@ -202,11 +203,9 @@ func drawOutputLane(screen *ebiten.Image, program Room) {
 
 func drawLegend(screen *ebiten.Image, status string, scenePath string) {
 	face := basicfont.Face7x13
-	text.Draw(screen, "Nested Token Table - Conveyor + Rooms", face, 22, 28, color.RGBA{R: 225, G: 232, B: 245, A: 255})
-	text.Draw(screen, "Subordinates stay to the right and below ancestor rooms", face, 22, 48, color.RGBA{R: 165, G: 181, B: 206, A: 255})
-	text.Draw(screen, "Drag rooms with mouse; green area shows allowed drag region", face, 22, 68, color.RGBA{R: 165, G: 181, B: 206, A: 255})
-	text.Draw(screen, "Space: step | R: reset | S: save | L: load ("+scenePath+")", face, 22, 88, color.RGBA{R: 165, G: 181, B: 206, A: 255})
-	text.Draw(screen, status, face, 22, 108, color.RGBA{R: 141, G: 214, B: 165, A: 255})
+	text.Draw(screen, "Nested Token Table", face, 22, 28, color.RGBA{R: 225, G: 232, B: 245, A: 255})
+	text.Draw(screen, "Space step | R reset | S save | L load ("+scenePath+")", face, 22, 48, color.RGBA{R: 165, G: 181, B: 206, A: 255})
+	text.Draw(screen, status, face, 22, 68, color.RGBA{R: 141, G: 214, B: 165, A: 255})
 	text.Draw(screen, "ESC to close window", face, 22, screenHeight-20, color.RGBA{R: 140, G: 155, B: 179, A: 255})
 }
 
@@ -253,17 +252,16 @@ func drawTokenLogPanel(screen *ebiten.Image, g *Game) {
 
 	face := basicfont.Face7x13
 	text.Draw(screen, "Token Trace Log", face, int(panelX+10), int(panelY+18), color.RGBA{R: 223, G: 232, B: 246, A: 255})
-	text.Draw(screen, "Latest token locations and transitions", face, int(panelX+10), int(panelY+34), color.RGBA{R: 156, G: 176, B: 205, A: 255})
 
 	start := 0
-	maxLines := 10
+	maxLines := 9
 	if len(g.tokenLogs) > maxLines {
 		start = len(g.tokenLogs) - maxLines
 	}
 
-	lineY := panelY + 52
+	lineY := panelY + 38
 	for i := start; i < len(g.tokenLogs); i++ {
-		entry := truncate(g.tokenLogs[i], 78)
+		entry := truncate(g.tokenLogs[i], 66)
 		text.Draw(screen, entry, face, int(panelX+10), int(lineY), color.RGBA{R: 183, G: 198, B: 221, A: 255})
 		lineY += 15
 		if lineY > panelY+panelH-8 {

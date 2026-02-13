@@ -185,22 +185,22 @@ func (g *Game) logTokenState(tag string, detail string) {
 	if current == "" {
 		current = "-"
 	}
+	phase := "enter"
+	if g.stepPhase == stepPhaseAct {
+		phase = "act"
+	} else if g.stepPhase == stepPhaseTransfer {
+		phase = "xfer"
+	}
+
+	room := g.roomName(g.stepRoomIdx)
 	next := "-"
 	if g.stepNextIdx >= 0 {
 		next = g.roomName(g.stepNextIdx)
 	}
-	queue := "[]"
-	if g.tokenCursor < len(g.tokens) {
-		end := g.tokenCursor + 4
-		if end > len(g.tokens) {
-			end = len(g.tokens)
-		}
-		queue = fmt.Sprintf("%v", g.tokens[g.tokenCursor:end])
-	}
-	entry := fmt.Sprintf("[%s] phase=%d token=%s room=%s next=%s cursor=%d queue=%s :: %s",
-		tag, g.stepPhase, current, g.roomName(g.stepRoomIdx), next, g.tokenCursor, queue, detail)
+	entry := fmt.Sprintf("[%s] %s t:%s %s→%s c:%d %s",
+		tag, phase, current, room, next, g.tokenCursor, detail)
 	g.tokenLogs = append(g.tokenLogs, entry)
-	if len(g.tokenLogs) > 120 {
-		g.tokenLogs = g.tokenLogs[len(g.tokenLogs)-120:]
+	if len(g.tokenLogs) > 90 {
+		g.tokenLogs = g.tokenLogs[len(g.tokenLogs)-90:]
 	}
 }
