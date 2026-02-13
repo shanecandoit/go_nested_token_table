@@ -10,6 +10,10 @@ const (
 
 	roomWidth  = 220.0
 	roomHeight = 140.0
+
+	stepPhaseEnter    = 1
+	stepPhaseAct      = 2
+	stepPhaseTransfer = 3
 )
 
 type Room struct {
@@ -63,6 +67,7 @@ type Game struct {
 	stepRoomIdx int
 	stepNextIdx int
 	activeToken string
+	tokenLogs   []string
 
 	cameraX       float64
 	cameraY       float64
@@ -152,7 +157,7 @@ func NewGame() *Game {
 		dragRoomIdx: -1,
 		statusLine:  "Space: step | R: reset steps | S: save YAML | L: load YAML",
 		scenePath:   "scene.yaml",
-		stepPhase:   1,
+		stepPhase:   stepPhaseEnter,
 		stepRoomIdx: 0,
 		stepNextIdx: -1,
 	}

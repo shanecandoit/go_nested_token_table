@@ -16,7 +16,8 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 	g.worldCanvas.Fill(color.RGBA{R: 18, G: 22, B: 30, A: 255})
 
-	drawConveyor(g.worldCanvas, len(g.tokens), g.tokenCursor)
+	conveyorStart := g.conveyorStartIndex()
+	drawConveyor(g.worldCanvas, g.tokens, g.tokenCursor, conveyorStart)
 	drawConveyorToProgram(g.worldCanvas, g.rooms[0])
 
 	if g.dragRoomIdx >= 0 {
@@ -29,7 +30,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		x1, y1 := subordinatePort(from)
 		x2, y2 := inputPort(to)
 		lineColor := color.RGBA{R: 123, G: 152, B: 201, A: 255}
-		if g.stepPhase == 3 && c.From == g.stepRoomIdx && c.To == g.stepNextIdx {
+		if g.stepPhase == stepPhaseTransfer && c.From == g.stepRoomIdx && c.To == g.stepNextIdx {
 			lineColor = color.RGBA{R: 149, G: 236, B: 169, A: 255}
 		}
 		ebitenutil.DrawLine(g.worldCanvas, x1, y1, x2, y2, lineColor)
@@ -52,33 +53,79 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	drawLegend(screen, g.statusLine, g.scenePath)
 	drawStepPanel(screen, g)
+	drawTokenLogPanel(screen, g)
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return screenWidth, screenHeight
 }
 
-func drawConveyor(screen *ebiten.Image, totalTokens int, cursor int) {
-	beltX := 70.0
-	beltY := 85.0
-	beltW := 960.0
-	beltH := 56.0
+func drawConveyor(screen *ebiten.Image, tokens []string, cursor int, startIdx int) {
+	beltX, beltY, beltW, beltH := conveyorRect()
 
 	face := basicfont.Face7x13
 	ebitenutil.DrawRect(screen, beltX, beltY, beltW, beltH, color.RGBA{R: 40, G: 49, B: 67, A: 255})
 	ebitenutil.DrawRect(screen, beltX, beltY, beltW, 2, color.RGBA{R: 106, G: 130, B: 172, A: 255})
 	ebitenutil.DrawRect(screen, beltX, beltY+beltH-2, beltW, 2, color.RGBA{R: 106, G: 130, B: 172, A: 255})
 	text.Draw(screen, "Input Conveyor", face, int(beltX+10), int(beltY-10), color.RGBA{R: 180, G: 199, B: 227, A: 255})
-	remaining := totalTokens - cursor
+	remaining := len(tokens) - cursor
 	if remaining < 0 {
 		remaining = 0
 	}
 	text.Draw(screen, "remaining: "+itoa(remaining), face, int(beltX+12), int(beltY+34), color.RGBA{R: 160, G: 182, B: 215, A: 255})
+
+	frontX, _ := conveyorOutlet()
+	frontY := beltY + beltH/2
+	previewCount := 5
+	if startIdx < 0 {
+		startIdx = 0
+	}
+	for i := 0; i < previewCount; i++ {
+		idx := startIdx + i
+		if idx < 0 || idx >= len(tokens) {
+			break
+		}
+		token := tokens[idx]
+		x := frontX + float64(i)*64
+		if x > beltX+beltW-10 {
+			break
+		}
+		drawConveyorTokenTile(screen, token, x, frontY, i)
+	}
+}
+
+func conveyorRect() (float64, float64, float64, float64) {
+	return 70.0, 85.0, 960.0, 56.0
+}
+
+func conveyorOutlet() (float64, float64) {
+	beltX, beltY, _, beltH := conveyorRect()
+	return beltX + 18, beltY + beltH/2
+}
+
+func drawConveyorTokenTile(screen *ebiten.Image, token string, cx, cy float64, queuePos int) {
+	w := 34.0 + float64(len(token))*6
+	h := 20.0
+	x := cx - w/2
+	y := cy - h/2
+
+	fill := color.RGBA{R: 238, G: 200, B: 118, A: 255}
+	top := color.RGBA{R: 255, G: 232, B: 170, A: 255}
+	textColor := color.RGBA{R: 48, G: 41, B: 28, A: 255}
+	if queuePos > 0 {
+		fill = color.RGBA{R: 185, G: 155, B: 98, A: 220}
+		top = color.RGBA{R: 208, G: 182, B: 132, A: 220}
+		textColor = color.RGBA{R: 38, G: 33, B: 24, A: 230}
+	}
+
+	ebitenutil.DrawRect(screen, x, y, w, h, fill)
+	ebitenutil.DrawRect(screen, x, y, w, 1.2, top)
+	face := basicfont.Face7x13
+	text.Draw(screen, token, face, int(x+8), int(y+14), textColor)
 }
 
 func drawConveyorToProgram(screen *ebiten.Image, room Room) {
-	x1 := 300.0
-	y1 := 141.0
+	x1, y1 := conveyorOutlet()
 	x2, y2 := inputPort(room)
 	ebitenutil.DrawLine(screen, x1, y1, x2, y2, color.RGBA{R: 116, G: 144, B: 186, A: 255})
 }
@@ -174,9 +221,9 @@ func drawStepPanel(screen *ebiten.Image, g *Game) {
 
 	face := basicfont.Face7x13
 	phase := "1"
-	if g.stepPhase == 2 {
+	if g.stepPhase == stepPhaseAct {
 		phase = "2"
-	} else if g.stepPhase == 3 {
+	} else if g.stepPhase == stepPhaseTransfer {
 		phase = "3"
 	}
 	currentToken := "(none)"
@@ -195,7 +242,40 @@ func drawStepPanel(screen *ebiten.Image, g *Game) {
 	}
 }
 
+func drawTokenLogPanel(screen *ebiten.Image, g *Game) {
+	panelX := 640.0
+	panelY := 160.0
+	panelW := 445.0
+	panelH := 210.0
+
+	ebitenutil.DrawRect(screen, panelX, panelY, panelW, panelH, color.RGBA{R: 26, G: 34, B: 47, A: 236})
+	ebitenutil.DrawRect(screen, panelX, panelY, panelW, 2, color.RGBA{R: 100, G: 129, B: 166, A: 255})
+
+	face := basicfont.Face7x13
+	text.Draw(screen, "Token Trace Log", face, int(panelX+10), int(panelY+18), color.RGBA{R: 223, G: 232, B: 246, A: 255})
+	text.Draw(screen, "Latest token locations and transitions", face, int(panelX+10), int(panelY+34), color.RGBA{R: 156, G: 176, B: 205, A: 255})
+
+	start := 0
+	maxLines := 10
+	if len(g.tokenLogs) > maxLines {
+		start = len(g.tokenLogs) - maxLines
+	}
+
+	lineY := panelY + 52
+	for i := start; i < len(g.tokenLogs); i++ {
+		entry := truncate(g.tokenLogs[i], 78)
+		text.Draw(screen, entry, face, int(panelX+10), int(lineY), color.RGBA{R: 183, G: 198, B: 221, A: 255})
+		lineY += 15
+		if lineY > panelY+panelH-8 {
+			break
+		}
+	}
+}
+
 func drawStepToken(screen *ebiten.Image, g *Game) {
+	if !g.tokenInFlight() {
+		return
+	}
 	token := g.currentStepToken()
 	if token == "" || g.tokenCursor >= len(g.tokens) || g.stepRoomIdx < 0 || g.stepRoomIdx >= len(g.rooms) {
 		return
@@ -205,14 +285,15 @@ func drawStepToken(screen *ebiten.Image, g *Game) {
 	x := room.X + room.W/2
 	y := room.Y + room.H/2
 
-	if g.stepPhase == 1 {
+	if g.stepPhase == stepPhaseEnter {
 		x, y = inputPort(room)
 		y -= 16
 		if g.stepRoomIdx == 0 {
-			x = 300 + (x-300)*0.72
-			y = 141 + (y-141)*0.72
+			cx, cy := conveyorOutlet()
+			x = cx + (x-cx)*0.72
+			y = cy + (y-cy)*0.72
 		}
-	} else if g.stepPhase == 3 {
+	} else if g.stepPhase == stepPhaseTransfer {
 		from := g.rooms[g.stepRoomIdx]
 		x1, y1 := subordinatePort(from)
 		x, y = x1+18, y1
@@ -327,11 +408,12 @@ func activeWireSegment(g *Game) (float64, float64, float64, float64, bool) {
 		return 0, 0, 0, 0, false
 	}
 
-	if g.stepPhase == 1 {
+	if g.stepPhase == stepPhaseEnter {
 		to := g.rooms[g.stepRoomIdx]
 		x2, y2 := inputPort(to)
 		if g.stepRoomIdx == 0 {
-			return 300, 141, x2, y2, true
+			x1, y1 := conveyorOutlet()
+			return x1, y1, x2, y2, true
 		}
 		parent := g.directParentOf(g.stepRoomIdx)
 		if parent >= 0 {
@@ -340,7 +422,7 @@ func activeWireSegment(g *Game) (float64, float64, float64, float64, bool) {
 		}
 	}
 
-	if g.stepPhase == 3 {
+	if g.stepPhase == stepPhaseTransfer {
 		from := g.rooms[g.stepRoomIdx]
 		if g.stepNextIdx >= 0 && g.stepNextIdx < len(g.rooms) {
 			x1, y1 := subordinatePort(from)
