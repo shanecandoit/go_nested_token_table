@@ -9,10 +9,39 @@ func (g *Game) Update() error {
 	g.tick++
 	g.handleStepShortcuts()
 	g.handleSaveLoadShortcuts()
+	g.handleCameraPan()
 	g.handleDragging()
 	g.applyRoomRepulsion()
 	g.enforceHierarchyConstraints()
 	return nil
+}
+
+func (g *Game) handleCameraPan() {
+	mx, my := ebiten.CursorPosition()
+	rightDown := ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
+
+	if rightDown && !g.cameraPanning {
+		g.cameraPanning = true
+		g.cameraLastX = mx
+		g.cameraLastY = my
+	}
+
+	if rightDown && g.cameraPanning {
+		dx := mx - g.cameraLastX
+		dy := my - g.cameraLastY
+		g.cameraX -= float64(dx)
+		g.cameraY -= float64(dy)
+		maxCamX := float64(worldWidth - screenWidth)
+		maxCamY := float64(worldHeight - screenHeight)
+		g.cameraX = clamp(g.cameraX, 0, maxCamX)
+		g.cameraY = clamp(g.cameraY, 0, maxCamY)
+		g.cameraLastX = mx
+		g.cameraLastY = my
+	}
+
+	if !rightDown {
+		g.cameraPanning = false
+	}
 }
 
 func (g *Game) handleStepShortcuts() {
@@ -46,8 +75,7 @@ func (g *Game) handleSaveLoadShortcuts() {
 
 func (g *Game) handleDragging() {
 	mx, my := ebiten.CursorPosition()
-	mouseX := float64(mx)
-	mouseY := float64(my)
+	mouseX, mouseY := g.screenToWorld(mx, my)
 	isDown := ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
 	if isDown && !g.mouseDown {

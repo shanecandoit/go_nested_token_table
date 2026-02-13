@@ -1,8 +1,12 @@
 package main
 
+import "github.com/hajimehoshi/ebiten/v2"
+
 const (
 	screenWidth  = 1100
 	screenHeight = 620
+	worldWidth   = 4000
+	worldHeight  = 2600
 
 	roomWidth  = 220.0
 	roomHeight = 140.0
@@ -59,6 +63,13 @@ type Game struct {
 	stepRoomIdx int
 	stepNextIdx int
 	activeToken string
+
+	cameraX       float64
+	cameraY       float64
+	cameraPanning bool
+	cameraLastX   int
+	cameraLastY   int
+	worldCanvas   *ebiten.Image
 
 	dragRoomIdx int
 	dragOffsetX float64

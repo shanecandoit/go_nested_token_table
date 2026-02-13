@@ -41,8 +41,8 @@ func pointInRoom(x, y float64, room Room) bool {
 func (g *Game) roomBoundsFor(idx int) Bounds {
 	minX := 30.0
 	minY := 170.0
-	maxX := float64(screenWidth) - g.rooms[idx].W - 20.0
-	maxY := float64(screenHeight) - g.rooms[idx].H - 20.0
+	maxX := float64(worldWidth) - g.rooms[idx].W - 20.0
+	maxY := float64(worldHeight) - g.rooms[idx].H - 20.0
 
 	for _, ancIdx := range g.ancestorIndices(idx) {
 		ancestor := g.rooms[ancIdx]
@@ -64,6 +64,10 @@ func (g *Game) roomBoundsFor(idx int) Bounds {
 	}
 
 	return Bounds{MinX: minX, MinY: minY, MaxX: maxX, MaxY: maxY}
+}
+
+func (g *Game) screenToWorld(x, y int) (float64, float64) {
+	return g.cameraX + float64(x), g.cameraY + float64(y)
 }
 
 func (g *Game) roomAt(x, y float64) int {

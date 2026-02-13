@@ -11,13 +11,16 @@ import (
 )
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	screen.Fill(color.RGBA{R: 18, G: 22, B: 30, A: 255})
+	if g.worldCanvas == nil {
+		g.worldCanvas = ebiten.NewImage(worldWidth, worldHeight)
+	}
+	g.worldCanvas.Fill(color.RGBA{R: 18, G: 22, B: 30, A: 255})
 
-	drawConveyor(screen, len(g.tokens), g.tokenCursor)
-	drawConveyorToProgram(screen, g.rooms[0])
+	drawConveyor(g.worldCanvas, len(g.tokens), g.tokenCursor)
+	drawConveyorToProgram(g.worldCanvas, g.rooms[0])
 
 	if g.dragRoomIdx >= 0 {
-		drawDragAllowedArea(screen, g.roomBoundsFor(g.dragRoomIdx))
+		drawDragAllowedArea(g.worldCanvas, g.roomBoundsFor(g.dragRoomIdx))
 	}
 
 	for _, c := range g.connections {
@@ -29,19 +32,26 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		if g.stepPhase == 3 && c.From == g.stepRoomIdx && c.To == g.stepNextIdx {
 			lineColor = color.RGBA{R: 149, G: 236, B: 169, A: 255}
 		}
-		ebitenutil.DrawLine(screen, x1, y1, x2, y2, lineColor)
+		ebitenutil.DrawLine(g.worldCanvas, x1, y1, x2, y2, lineColor)
 	}
 
-	drawOutputLane(screen, g.rooms[0])
+	drawOutputLane(g.worldCanvas, g.rooms[0])
 
 	for i, room := range g.rooms {
-		drawRoom(screen, room, i == g.dragRoomIdx, i == g.stepRoomIdx)
+		drawRoom(g.worldCanvas, room, i == g.dragRoomIdx, i == g.stepRoomIdx)
+		drawRuleTable(g.worldCanvas, g, i, room)
 	}
+
+	drawStepElectron(g.worldCanvas, g)
+	drawStepToken(g.worldCanvas, g)
+
+	screen.Fill(color.RGBA{R: 12, G: 16, B: 22, A: 255})
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(-g.cameraX, -g.cameraY)
+	screen.DrawImage(g.worldCanvas, op)
 
 	drawLegend(screen, g.statusLine, g.scenePath)
 	drawStepPanel(screen, g)
-	drawStepElectron(screen, g)
-	drawStepToken(screen, g)
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
@@ -227,6 +237,89 @@ func drawStepElectron(screen *ebiten.Image, g *Game) {
 	ey := y1 + (y2-y1)*progress
 	ebitenutil.DrawRect(screen, ex-2.5, ey-2.5, 5, 5, color.RGBA{R: 169, G: 248, B: 191, A: 255})
 	ebitenutil.DrawRect(screen, ex-1.5, ey-1.5, 3, 3, color.RGBA{R: 225, G: 255, B: 236, A: 255})
+}
+
+func drawRuleTable(screen *ebiten.Image, g *Game, roomIdx int, room Room) {
+	if len(room.Rules) == 0 {
+		return
+	}
+
+	tableW := 300.0
+	headerH := 14.0
+	rowH := 14.0
+	tableH := headerH + float64(len(room.Rules))*rowH
+
+	x := room.X
+	if x+tableW > float64(worldWidth)-8 {
+		x = float64(worldWidth) - tableW - 8
+	}
+	if x < 8 {
+		x = 8
+	}
+
+	y := room.Y + room.H + 8
+	if y+tableH > float64(worldHeight)-8 {
+		y = float64(worldHeight) - tableH - 8
+	}
+
+	bg := color.RGBA{R: 28, G: 35, B: 49, A: 228}
+	border := color.RGBA{R: 92, G: 115, B: 149, A: 255}
+	headerBg := color.RGBA{R: 52, G: 67, B: 92, A: 255}
+	rowActive := color.RGBA{R: 66, G: 96, B: 101, A: 255}
+	textCol := color.RGBA{R: 221, G: 230, B: 245, A: 255}
+	mutedCol := color.RGBA{R: 169, G: 184, B: 209, A: 255}
+
+	ebitenutil.DrawRect(screen, x, y, tableW, tableH, bg)
+	ebitenutil.DrawRect(screen, x, y, tableW, 1.5, border)
+	ebitenutil.DrawRect(screen, x, y+tableH-1.5, tableW, 1.5, border)
+	ebitenutil.DrawRect(screen, x, y, 1.5, tableH, border)
+	ebitenutil.DrawRect(screen, x+tableW-1.5, y, 1.5, tableH, border)
+
+	ebitenutil.DrawRect(screen, x, y, tableW, headerH, headerBg)
+
+	col1 := x + 56
+	col2 := col1 + 72
+	col3 := col2 + 118
+	ebitenutil.DrawRect(screen, col1, y, 1, tableH, border)
+	ebitenutil.DrawRect(screen, col2, y, 1, tableH, border)
+	ebitenutil.DrawRect(screen, col3, y, 1, tableH, border)
+
+	face := basicfont.Face7x13
+	text.Draw(screen, "State", face, int(x+4), int(y+11), textCol)
+	text.Draw(screen, "Lookahead", face, int(col1+4), int(y+11), textCol)
+	text.Draw(screen, "Action", face, int(col2+4), int(y+11), textCol)
+	text.Draw(screen, "Next", face, int(col3+4), int(y+11), textCol)
+
+	currentState := ""
+	if roomIdx >= 0 && roomIdx < len(g.roomRuntime) {
+		currentState = g.roomRuntime[roomIdx].RuleState
+	}
+
+	for i, rule := range room.Rules {
+		ry := y + headerH + float64(i)*rowH
+		ebitenutil.DrawRect(screen, x, ry, tableW, 1, border)
+		if currentState != "" && rule.State == currentState {
+			ebitenutil.DrawRect(screen, x+1.5, ry+1, tableW-3, rowH-1.5, rowActive)
+		}
+
+		text.Draw(screen, truncate(rule.State, 9), face, int(x+4), int(ry+11), mutedCol)
+		text.Draw(screen, truncate(rule.Lookahead, 11), face, int(col1+4), int(ry+11), mutedCol)
+		text.Draw(screen, truncate(rule.Action, 18), face, int(col2+4), int(ry+11), mutedCol)
+		text.Draw(screen, truncate(rule.NextState, 8), face, int(col3+4), int(ry+11), mutedCol)
+	}
+}
+
+func truncate(s string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	if len(s) <= max {
+		return s
+	}
+	if max == 1 {
+		return "…"
+	}
+	return s[:max-1] + "…"
 }
 
 func activeWireSegment(g *Game) (float64, float64, float64, float64, bool) {
