@@ -9,11 +9,39 @@ func (g *Game) Update() error {
 	g.tick++
 	g.handleStepShortcuts()
 	g.handleSaveLoadShortcuts()
+	g.handleLogPanelDrag()
 	g.handleCameraPan()
 	g.handleDragging()
 	g.applyRoomRepulsion()
 	g.enforceHierarchyConstraints()
 	return nil
+}
+
+func (g *Game) handleLogPanelDrag() {
+	mx, my := ebiten.CursorPosition()
+	x := float64(mx)
+	y := float64(my)
+	leftDown := ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
+
+	onHeader := x >= g.logPanelX && x <= g.logPanelX+logPanelW && y >= g.logPanelY && y <= g.logPanelY+logPanelHeaderH
+
+	if leftDown && !g.mouseDown && onHeader {
+		g.logPanelDragging = true
+		g.logPanelDragOffsetX = x - g.logPanelX
+		g.logPanelDragOffsetY = y - g.logPanelY
+	}
+
+	if g.logPanelDragging {
+		if leftDown {
+			g.logPanelX = x - g.logPanelDragOffsetX
+			g.logPanelY = y - g.logPanelDragOffsetY
+			g.logPanelX = clamp(g.logPanelX, 0, float64(screenWidth)-logPanelW)
+			g.logPanelY = clamp(g.logPanelY, 0, float64(screenHeight)-logPanelH)
+			g.dragRoomIdx = -1
+		} else {
+			g.logPanelDragging = false
+		}
+	}
 }
 
 func (g *Game) handleCameraPan() {
@@ -74,12 +102,22 @@ func (g *Game) handleSaveLoadShortcuts() {
 }
 
 func (g *Game) handleDragging() {
+	if g.logPanelDragging {
+		g.mouseDown = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
+		return
+	}
+
 	mx, my := ebiten.CursorPosition()
 	mouseX, mouseY := g.screenToWorld(mx, my)
 	isDown := ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
+	panelBlocked := float64(mx) >= g.logPanelX && float64(mx) <= g.logPanelX+logPanelW && float64(my) >= g.logPanelY && float64(my) <= g.logPanelY+logPanelH
+
 	if isDown && !g.mouseDown {
-		picked := g.roomAt(mouseX, mouseY)
+		picked := -1
+		if !panelBlocked {
+			picked = g.roomAt(mouseX, mouseY)
+		}
 		if picked >= 0 {
 			g.dragRoomIdx = picked
 			g.dragOffsetX = mouseX - g.rooms[picked].X

@@ -243,10 +243,10 @@ func drawStepPanel(screen *ebiten.Image, g *Game) {
 }
 
 func drawTokenLogPanel(screen *ebiten.Image, g *Game) {
-	panelX := 640.0
-	panelY := 160.0
-	panelW := 445.0
-	panelH := 210.0
+	panelX := g.logPanelX
+	panelY := g.logPanelY
+	panelW := logPanelW
+	panelH := logPanelH
 
 	ebitenutil.DrawRect(screen, panelX, panelY, panelW, panelH, color.RGBA{R: 26, G: 34, B: 47, A: 236})
 	ebitenutil.DrawRect(screen, panelX, panelY, panelW, 2, color.RGBA{R: 100, G: 129, B: 166, A: 255})

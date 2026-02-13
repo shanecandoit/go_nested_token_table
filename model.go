@@ -8,6 +8,12 @@ const (
 	worldWidth   = 4000
 	worldHeight  = 2600
 
+	logPanelDefaultX = 640.0
+	logPanelDefaultY = 160.0
+	logPanelW        = 445.0
+	logPanelH        = 210.0
+	logPanelHeaderH  = 38.0
+
 	roomWidth  = 220.0
 	roomHeight = 140.0
 
@@ -81,6 +87,12 @@ type Game struct {
 	dragOffsetY float64
 	mouseDown   bool
 	scenePath   string
+
+	logPanelX           float64
+	logPanelY           float64
+	logPanelDragging    bool
+	logPanelDragOffsetX float64
+	logPanelDragOffsetY float64
 }
 
 type RoomRuntime struct {
@@ -160,6 +172,8 @@ func NewGame() *Game {
 		stepPhase:   stepPhaseEnter,
 		stepRoomIdx: 0,
 		stepNextIdx: -1,
+		logPanelX:   logPanelDefaultX,
+		logPanelY:   logPanelDefaultY,
 	}
 	g.resetStepperState()
 	return g
