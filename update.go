@@ -2,14 +2,46 @@ package main
 
 import (
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
 func (g *Game) Update() error {
 	g.tick++
+	g.handleStepShortcuts()
+	g.handleSaveLoadShortcuts()
 	g.handleDragging()
 	g.applyRoomRepulsion()
 	g.enforceHierarchyConstraints()
 	return nil
+}
+
+func (g *Game) handleStepShortcuts() {
+	if inpututil.IsKeyJustPressed(ebiten.KeySpace) {
+		g.StepTokenFlow()
+	}
+
+	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+		g.resetStepperState()
+		g.statusLine = "Stepper reset. Space: step"
+	}
+}
+
+func (g *Game) handleSaveLoadShortcuts() {
+	if inpututil.IsKeyJustPressed(ebiten.KeyS) {
+		if err := g.SaveScene(g.scenePath); err != nil {
+			g.statusLine = "Save failed: " + err.Error()
+		} else {
+			g.statusLine = "Saved scene to " + g.scenePath
+		}
+	}
+
+	if inpututil.IsKeyJustPressed(ebiten.KeyL) {
+		if err := g.LoadScene(g.scenePath); err != nil {
+			g.statusLine = "Load failed: " + err.Error()
+		} else {
+			g.statusLine = "Loaded scene from " + g.scenePath
+		}
+	}
 }
 
 func (g *Game) handleDragging() {

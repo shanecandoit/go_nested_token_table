@@ -13,8 +13,8 @@ import (
 func (g *Game) Draw(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{R: 18, G: 22, B: 30, A: 255})
 
-	drawConveyor(screen, g.tokens, g.tick)
-	drawConveyorToProgram(screen, g.rooms[0], g.tick)
+	drawConveyor(screen, len(g.tokens), g.tokenCursor)
+	drawConveyorToProgram(screen, g.rooms[0])
 
 	if g.dragRoomIdx >= 0 {
 		drawDragAllowedArea(screen, g.roomBoundsFor(g.dragRoomIdx))
@@ -25,24 +25,30 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		to := g.rooms[c.To]
 		x1, y1 := subordinatePort(from)
 		x2, y2 := inputPort(to)
-		ebitenutil.DrawLine(screen, x1, y1, x2, y2, color.RGBA{R: 123, G: 152, B: 201, A: 255})
-		drawTokenPulse(screen, x1, y1, x2, y2, g.tick, color.RGBA{R: 255, G: 199, B: 90, A: 255})
+		lineColor := color.RGBA{R: 123, G: 152, B: 201, A: 255}
+		if g.stepPhase == 3 && c.From == g.stepRoomIdx && c.To == g.stepNextIdx {
+			lineColor = color.RGBA{R: 149, G: 236, B: 169, A: 255}
+		}
+		ebitenutil.DrawLine(screen, x1, y1, x2, y2, lineColor)
 	}
 
-	drawOutputLane(screen, g.rooms[0], g.tick)
+	drawOutputLane(screen, g.rooms[0])
 
 	for i, room := range g.rooms {
-		drawRoom(screen, room, i == g.dragRoomIdx)
+		drawRoom(screen, room, i == g.dragRoomIdx, i == g.stepRoomIdx)
 	}
 
-	drawLegend(screen)
+	drawLegend(screen, g.statusLine, g.scenePath)
+	drawStepPanel(screen, g)
+	drawStepElectron(screen, g)
+	drawStepToken(screen, g)
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return screenWidth, screenHeight
 }
 
-func drawConveyor(screen *ebiten.Image, tokens []string, tick int) {
+func drawConveyor(screen *ebiten.Image, totalTokens int, cursor int) {
 	beltX := 70.0
 	beltY := 85.0
 	beltW := 960.0
@@ -53,29 +59,18 @@ func drawConveyor(screen *ebiten.Image, tokens []string, tick int) {
 	ebitenutil.DrawRect(screen, beltX, beltY, beltW, 2, color.RGBA{R: 106, G: 130, B: 172, A: 255})
 	ebitenutil.DrawRect(screen, beltX, beltY+beltH-2, beltW, 2, color.RGBA{R: 106, G: 130, B: 172, A: 255})
 	text.Draw(screen, "Input Conveyor", face, int(beltX+10), int(beltY-10), color.RGBA{R: 180, G: 199, B: 227, A: 255})
-
-	offset := math.Mod(float64(tick)*1.6, 78)
-	for i, token := range tokens {
-		tx := beltX + 15 + float64(i)*78 - offset
-		if tx < beltX-64 {
-			tx += float64(len(tokens)) * 78
-		}
-		if tx > beltX+beltW {
-			continue
-		}
-
-		ebitenutil.DrawRect(screen, tx, beltY+12, 56, 30, color.RGBA{R: 69, G: 87, B: 116, A: 255})
-		ebitenutil.DrawRect(screen, tx, beltY+12, 56, 1, color.RGBA{R: 150, G: 176, B: 220, A: 255})
-		text.Draw(screen, token, face, int(tx+18), int(beltY+31), color.RGBA{R: 233, G: 238, B: 249, A: 255})
+	remaining := totalTokens - cursor
+	if remaining < 0 {
+		remaining = 0
 	}
+	text.Draw(screen, "remaining: "+itoa(remaining), face, int(beltX+12), int(beltY+34), color.RGBA{R: 160, G: 182, B: 215, A: 255})
 }
 
-func drawConveyorToProgram(screen *ebiten.Image, room Room, tick int) {
+func drawConveyorToProgram(screen *ebiten.Image, room Room) {
 	x1 := 300.0
 	y1 := 141.0
 	x2, y2 := inputPort(room)
 	ebitenutil.DrawLine(screen, x1, y1, x2, y2, color.RGBA{R: 116, G: 144, B: 186, A: 255})
-	drawTokenPulse(screen, x1, y1, x2, y2, tick, color.RGBA{R: 255, G: 219, B: 126, A: 255})
 }
 
 func drawDragAllowedArea(screen *ebiten.Image, b Bounds) {
@@ -89,7 +84,7 @@ func drawDragAllowedArea(screen *ebiten.Image, b Bounds) {
 	ebitenutil.DrawRect(screen, b.MinX, b.MinY, 1.5, h, color.RGBA{R: 120, G: 225, B: 145, A: 110})
 }
 
-func drawRoom(screen *ebiten.Image, room Room, dragging bool) {
+func drawRoom(screen *ebiten.Image, room Room, dragging bool, active bool) {
 	panelColor := color.RGBA{R: 38, G: 46, B: 62, A: 255}
 	borderColor := color.RGBA{R: 118, G: 143, B: 189, A: 255}
 	headerColor := color.RGBA{R: 58, G: 73, B: 101, A: 255}
@@ -99,6 +94,10 @@ func drawRoom(screen *ebiten.Image, room Room, dragging bool) {
 	if dragging {
 		borderColor = color.RGBA{R: 137, G: 226, B: 160, A: 255}
 		headerColor = color.RGBA{R: 66, G: 92, B: 86, A: 255}
+	}
+	if active {
+		borderColor = color.RGBA{R: 130, G: 219, B: 244, A: 255}
+		headerColor = color.RGBA{R: 72, G: 98, B: 121, A: 255}
 	}
 
 	ebitenutil.DrawRect(screen, room.X, room.Y, room.W, room.H, panelColor)
@@ -118,12 +117,14 @@ func drawRoom(screen *ebiten.Image, room Room, dragging bool) {
 	face := basicfont.Face7x13
 	text.Draw(screen, room.Name, face, int(room.X+10), int(room.Y+21), textColor)
 	text.Draw(screen, room.Role, face, int(room.X+10), int(room.Y+52), mutedColor)
+	text.Draw(screen, "kind: "+room.Kind, face, int(room.X+10), int(room.Y+72), mutedColor)
+	text.Draw(screen, "rules: "+itoa(len(room.Rules)), face, int(room.X+10), int(room.Y+90), mutedColor)
 	text.Draw(screen, "input", face, int(ix-16), int(iy-10), mutedColor)
 	text.Draw(screen, "out", face, int(ox-30), int(oy+4), mutedColor)
 	text.Draw(screen, "subs", face, int(sx+10), int(sy+4), mutedColor)
 }
 
-func drawOutputLane(screen *ebiten.Image, program Room, tick int) {
+func drawOutputLane(screen *ebiten.Image, program Room) {
 	trayX := 50.0
 	trayY := 262.0
 	trayW := 120.0
@@ -140,26 +141,167 @@ func drawOutputLane(screen *ebiten.Image, program Room, tick int) {
 	x2 := trayX + trayW
 	y2 := trayY + trayH/2
 	ebitenutil.DrawLine(screen, x1, y1, x2, y2, color.RGBA{R: 123, G: 152, B: 201, A: 255})
-	drawTokenPulse(screen, x1, y1, x2, y2, tick, color.RGBA{R: 255, G: 216, B: 115, A: 255})
 }
 
-func drawLegend(screen *ebiten.Image) {
+func drawLegend(screen *ebiten.Image, status string, scenePath string) {
 	face := basicfont.Face7x13
 	text.Draw(screen, "Nested Token Table - Conveyor + Rooms", face, 22, 28, color.RGBA{R: 225, G: 232, B: 245, A: 255})
 	text.Draw(screen, "Subordinates stay to the right and below ancestor rooms", face, 22, 48, color.RGBA{R: 165, G: 181, B: 206, A: 255})
 	text.Draw(screen, "Drag rooms with mouse; green area shows allowed drag region", face, 22, 68, color.RGBA{R: 165, G: 181, B: 206, A: 255})
+	text.Draw(screen, "Space: step | R: reset | S: save | L: load ("+scenePath+")", face, 22, 88, color.RGBA{R: 165, G: 181, B: 206, A: 255})
+	text.Draw(screen, status, face, 22, 108, color.RGBA{R: 141, G: 214, B: 165, A: 255})
 	text.Draw(screen, "ESC to close window", face, 22, screenHeight-20, color.RGBA{R: 140, G: 155, B: 179, A: 255})
 }
 
-func drawTokenPulse(screen *ebiten.Image, x1, y1, x2, y2 float64, tick int, pulse color.RGBA) {
-	period := 180.0
-	t := math.Mod(float64(tick), period) / period
+func drawStepPanel(screen *ebiten.Image, g *Game) {
+	panelX := 880.0
+	panelY := 20.0
+	panelW := 205.0
+	panelH := 130.0
 
-	for i := 0; i < 2; i++ {
-		offset := float64(i) * 0.45
-		t2 := math.Mod(t+offset, 1.0)
-		px := x1 + (x2-x1)*t2
-		py := y1 + (y2-y1)*t2
-		ebitenutil.DrawRect(screen, px-3, py-3, 6, 6, pulse)
+	ebitenutil.DrawRect(screen, panelX, panelY, panelW, panelH, color.RGBA{R: 30, G: 39, B: 53, A: 235})
+	ebitenutil.DrawRect(screen, panelX, panelY, panelW, 2, color.RGBA{R: 102, G: 130, B: 168, A: 255})
+
+	face := basicfont.Face7x13
+	phase := "1"
+	if g.stepPhase == 2 {
+		phase = "2"
+	} else if g.stepPhase == 3 {
+		phase = "3"
 	}
+	currentToken := "(none)"
+	if g.tokenCursor < len(g.tokens) {
+		currentToken = g.tokens[g.tokenCursor]
+	}
+
+	text.Draw(screen, "Stepper", face, int(panelX+10), int(panelY+20), color.RGBA{R: 223, G: 232, B: 246, A: 255})
+	text.Draw(screen, "Phase: "+phase+"/3", face, int(panelX+10), int(panelY+42), color.RGBA{R: 173, G: 191, B: 217, A: 255})
+	text.Draw(screen, "Token: "+currentToken, face, int(panelX+10), int(panelY+62), color.RGBA{R: 173, G: 191, B: 217, A: 255})
+	text.Draw(screen, "Cursor: "+itoa(g.tokenCursor), face, int(panelX+10), int(panelY+82), color.RGBA{R: 173, G: 191, B: 217, A: 255})
+	text.Draw(screen, "Room: "+g.roomName(g.stepRoomIdx), face, int(panelX+10), int(panelY+102), color.RGBA{R: 173, G: 191, B: 217, A: 255})
+
+	if g.stepNextIdx >= 0 {
+		text.Draw(screen, "Next: "+g.roomName(g.stepNextIdx), face, int(panelX+10), int(panelY+122), color.RGBA{R: 173, G: 212, B: 178, A: 255})
+	}
+}
+
+func drawStepToken(screen *ebiten.Image, g *Game) {
+	token := g.currentStepToken()
+	if token == "" || g.tokenCursor >= len(g.tokens) || g.stepRoomIdx < 0 || g.stepRoomIdx >= len(g.rooms) {
+		return
+	}
+
+	room := g.rooms[g.stepRoomIdx]
+	x := room.X + room.W/2
+	y := room.Y + room.H/2
+
+	if g.stepPhase == 1 {
+		x, y = inputPort(room)
+		y -= 16
+		if g.stepRoomIdx == 0 {
+			x = 300 + (x-300)*0.72
+			y = 141 + (y-141)*0.72
+		}
+	} else if g.stepPhase == 3 {
+		from := g.rooms[g.stepRoomIdx]
+		x1, y1 := subordinatePort(from)
+		x, y = x1+18, y1
+		if g.stepNextIdx >= 0 && g.stepNextIdx < len(g.rooms) {
+			to := g.rooms[g.stepNextIdx]
+			x2, y2 := inputPort(to)
+			x = x1 + (x2-x1)*0.52
+			y = y1 + (y2-y1)*0.52
+		}
+	}
+
+	drawTokenTile(screen, token, x, y)
+}
+
+func drawStepElectron(screen *ebiten.Image, g *Game) {
+	x1, y1, x2, y2, ok := activeWireSegment(g)
+	if !ok {
+		return
+	}
+	progress := math.Mod(float64(g.tick), 50) / 50
+	ex := x1 + (x2-x1)*progress
+	ey := y1 + (y2-y1)*progress
+	ebitenutil.DrawRect(screen, ex-2.5, ey-2.5, 5, 5, color.RGBA{R: 169, G: 248, B: 191, A: 255})
+	ebitenutil.DrawRect(screen, ex-1.5, ey-1.5, 3, 3, color.RGBA{R: 225, G: 255, B: 236, A: 255})
+}
+
+func activeWireSegment(g *Game) (float64, float64, float64, float64, bool) {
+	if g.stepRoomIdx < 0 || g.stepRoomIdx >= len(g.rooms) {
+		return 0, 0, 0, 0, false
+	}
+
+	if g.stepPhase == 1 {
+		to := g.rooms[g.stepRoomIdx]
+		x2, y2 := inputPort(to)
+		if g.stepRoomIdx == 0 {
+			return 300, 141, x2, y2, true
+		}
+		parent := g.directParentOf(g.stepRoomIdx)
+		if parent >= 0 {
+			x1, y1 := subordinatePort(g.rooms[parent])
+			return x1, y1, x2, y2, true
+		}
+	}
+
+	if g.stepPhase == 3 {
+		from := g.rooms[g.stepRoomIdx]
+		if g.stepNextIdx >= 0 && g.stepNextIdx < len(g.rooms) {
+			x1, y1 := subordinatePort(from)
+			x2, y2 := inputPort(g.rooms[g.stepNextIdx])
+			return x1, y1, x2, y2, true
+		}
+		if g.stepRoomIdx == 0 {
+			x1, y1 := outputPort(from)
+			return x1, y1, 170, 320, true
+		}
+	}
+
+	return 0, 0, 0, 0, false
+}
+
+func (g *Game) directParentOf(childIdx int) int {
+	for _, c := range g.connections {
+		if c.Kind == ConnectionSubordinate && c.To == childIdx {
+			return c.From
+		}
+	}
+	return -1
+}
+
+func drawTokenTile(screen *ebiten.Image, token string, cx, cy float64) {
+	w := 36.0 + float64(len(token))*6
+	h := 24.0
+	x := cx - w/2
+	y := cy - h/2
+	ebitenutil.DrawRect(screen, x, y, w, h, color.RGBA{R: 248, G: 208, B: 120, A: 255})
+	ebitenutil.DrawRect(screen, x, y, w, 1.5, color.RGBA{R: 255, G: 234, B: 177, A: 255})
+	ebitenutil.DrawRect(screen, x, y+h-1.5, w, 1.5, color.RGBA{R: 211, G: 156, B: 72, A: 255})
+	face := basicfont.Face7x13
+	text.Draw(screen, token, face, int(x+10), int(y+16), color.RGBA{R: 51, G: 41, B: 26, A: 255})
+}
+
+func itoa(v int) string {
+	if v == 0 {
+		return "0"
+	}
+	negative := v < 0
+	if negative {
+		v = -v
+	}
+	buf := [20]byte{}
+	i := len(buf)
+	for v > 0 {
+		i--
+		buf[i] = byte('0' + v%10)
+		v /= 10
+	}
+	if negative {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
 }

@@ -9,12 +9,21 @@ const (
 )
 
 type Room struct {
-	Name string
-	Role string
-	X    float64
-	Y    float64
-	W    float64
-	H    float64
+	Name  string    `yaml:"name"`
+	Role  string    `yaml:"role"`
+	Kind  string    `yaml:"kind"`
+	X     float64   `yaml:"x"`
+	Y     float64   `yaml:"y"`
+	W     float64   `yaml:"w"`
+	H     float64   `yaml:"h"`
+	Rules []RuleRow `yaml:"rules"`
+}
+
+type RuleRow struct {
+	State     string `yaml:"state"`
+	Lookahead string `yaml:"lookahead"`
+	Action    string `yaml:"action"`
+	NextState string `yaml:"next_state"`
 }
 
 type ConnectionKind string
@@ -25,9 +34,9 @@ const (
 )
 
 type Connection struct {
-	From int
-	To   int
-	Kind ConnectionKind
+	From int            `yaml:"from"`
+	To   int            `yaml:"to"`
+	Kind ConnectionKind `yaml:"kind"`
 }
 
 type Bounds struct {
@@ -42,11 +51,32 @@ type Game struct {
 	connections []Connection
 	tokens      []string
 	tick        int
+	statusLine  string
+
+	roomRuntime []RoomRuntime
+	tokenCursor int
+	stepPhase   int
+	stepRoomIdx int
+	stepNextIdx int
+	activeToken string
 
 	dragRoomIdx int
 	dragOffsetX float64
 	dragOffsetY float64
 	mouseDown   bool
+	scenePath   string
+}
+
+type RoomRuntime struct {
+	RuleState  string
+	LastAction string
+	TokensSeen int
+}
+
+type SceneFile struct {
+	Rooms       []Room       `yaml:"rooms"`
+	Connections []Connection `yaml:"connections"`
+	Tokens      []string     `yaml:"tokens"`
 }
 
 func NewGame() *Game {
@@ -54,26 +84,46 @@ func NewGame() *Game {
 		{
 			Name: "Program",
 			Role: "Root room",
+			Kind: "Program",
 			X:    200,
 			Y:    220,
 			W:    roomWidth,
 			H:    roomHeight,
+			Rules: []RuleRow{
+				{State: "Start", Lookahead: "Number,(,-", Action: "Delegate(Expr)->result", NextState: "ExpectEOF"},
+				{State: "ExpectEOF", Lookahead: "EOF", Action: "Emit(result)", NextState: "Done"},
+				{State: "ExpectEOF", Lookahead: "Other", Action: "Error(UnexpectedToken)", NextState: "Error"},
+			},
 		},
 		{
 			Name: "Expr",
 			Role: "Expression parser",
+			Kind: "Expr",
 			X:    500,
 			Y:    310,
 			W:    roomWidth,
 			H:    roomHeight,
+			Rules: []RuleRow{
+				{State: "Start", Lookahead: "Number,(,-", Action: "Delegate(Term)->acc", NextState: "Loop"},
+				{State: "Loop", Lookahead: "Plus", Action: "Consume(+), Delegate(Term)->rhs, acc=acc+rhs", NextState: "Loop"},
+				{State: "Loop", Lookahead: "Minus", Action: "Consume(-), Delegate(Term)->rhs, acc=acc-rhs", NextState: "Loop"},
+				{State: "Loop", Lookahead: "Else", Action: "Emit(acc)", NextState: "Done"},
+			},
 		},
 		{
 			Name: "Term",
-			Role: "Number / operator",
+			Role: "Term parser",
+			Kind: "Term",
 			X:    790,
 			Y:    400,
 			W:    roomWidth,
 			H:    roomHeight,
+			Rules: []RuleRow{
+				{State: "Start", Lookahead: "Number,(,-", Action: "Consume/Delegate(Factor)->acc", NextState: "Loop"},
+				{State: "Loop", Lookahead: "Star", Action: "Consume(*), Delegate(Factor)->rhs, acc=acc*rhs", NextState: "Loop"},
+				{State: "Loop", Lookahead: "Slash", Action: "Consume(/), Delegate(Factor)->rhs, acc=acc/rhs", NextState: "Loop"},
+				{State: "Loop", Lookahead: "Else", Action: "Emit(acc)", NextState: "Done"},
+			},
 		},
 	}
 
@@ -84,10 +134,17 @@ func NewGame() *Game {
 
 	tokens := []string{"12", "+", "7", "*", "3", "-", "5"}
 
-	return &Game{
+	g := &Game{
 		rooms:       rooms,
 		connections: connections,
 		tokens:      tokens,
 		dragRoomIdx: -1,
+		statusLine:  "Space: step | R: reset steps | S: save YAML | L: load YAML",
+		scenePath:   "scene.yaml",
+		stepPhase:   1,
+		stepRoomIdx: 0,
+		stepNextIdx: -1,
 	}
+	g.resetStepperState()
+	return g
 }
